@@ -10,7 +10,11 @@
 
   Renaming matters here: this APK is signed by a third party and is not the official client, so it must
   not present itself as "Home Assistant" on a device that may also have the official app installed.
+
+  The label is kept short ("HA Companion") because launchers truncate long names: the previous
+  "Home Assistant 无GMS" was cut off on the home screen. Dropping the "无GMS" suffix from the label does
+  not hide the limitation — the onboarding, settings and README all still say which devices it targets.
 -->
 <resources>
-    <string name="app_name" translatable="false">Home Assistant 无GMS</string>
+    <string name="app_name" translatable="false">HA Companion</string>
 </resources>
