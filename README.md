@@ -1,9 +1,10 @@
-# Home Assistant Companion · 无 GMS 版
+# HA Companion
 
 国内可用的 Home Assistant 安卓客户端构建。**不依赖 Google Play 服务**，因此可以在没有 GMS 的国产 ROM
 上真正上报位置；同时修掉了上一版定制包导致的耗电与位置冻结问题。
 
 应用包名 `dev.sctale.homeassistant.companion.minimal`，与官方客户端和原定制包**互不覆盖**，可以并存安装。
+桌面显示名是 **HA Companion**（v0.1.8 起；之前叫「Home Assistant 无GMS」，16 个字符在桌面上会被截断）。
 
 ---
 
@@ -33,7 +34,8 @@
 
 ## 下载与安装
 
-到 [Releases](../../releases) 下载 `ha-companion-minimal-v<版本>.apk`。
+到 [Releases](../../releases) 下载 `HA-APP-v<版本>.apk`。本地构建（`scripts\release-app.ps1`，或双击根目录
+`发布到GitHub.bat`）也会把同一份产物放在项目根目录。
 
 安装前请先读一遍下面"这个版本不包含什么"，确认符合你的预期。安装新的一般直接覆盖安装即可（同签名）；
 从官方包或原定制包迁移过来时需要先卸载旧的，因为包名与签名都不同。
