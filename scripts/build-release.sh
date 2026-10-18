@@ -83,8 +83,7 @@ if "$APKSIGNER" verify --print-certs "$APK" 2>/dev/null | grep -qi "Android Debu
   exit 1
 fi
 
-OUT="release/ha-companion-minimal-v$VERSION.apk"
-mkdir -p release
+OUT="HA-APP-v$VERSION.apk"
 cp "$APK" "$OUT"
 
 echo "==> Size"

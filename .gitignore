@@ -383,5 +383,5 @@ merged_results.sarif
 # committed: an APK signed with a published key can be overwritten onto every installed device.
 keystore/
 
-# Local build output copied out by scripts/build-release.sh.
-release/
+# Built APKs are copied to the repository root by scripts/release-app.ps1 (HA-APP-v<version>.apk),
+# which the `*.apk` rule above already covers. They are deliverables, never sources.

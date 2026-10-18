@@ -1,5 +1,5 @@
 ﻿# =====================================================
-# Home Assistant Companion（无 GMS 版）一键发布脚本
+# HA Companion 一键发布脚本
 #
 # 沿用 TapLedger / TapMate 的 scripts\release-app.ps1 流程：一个 PowerShell 脚本从校验一路做到
 # Release 创建，全程不经过 Git Bash（本机的 .bat + bash 链路已被证明不稳：cmd 按 GBK 解析中文、
@@ -27,7 +27,7 @@
 #
 # 流程：
 #   CHANGELOG 校验 → scripts/verify.sh 本地门禁 → git 状态与 tag → assembleMinimalRelease
-#   → aapt2 校验包名/版本名/versionCode → apksigner 拒绝 debug key → 产物落 release/
+#   → aapt2 校验包名/版本名/versionCode/桌面显示名 → apksigner 拒绝 debug key → 产物落项目根目录
 #   → git push origin master + tag → gh release create（正文取自 CHANGELOG 的本版本小节）
 # =====================================================
 
@@ -65,7 +65,11 @@ $root = Split-Path -Parent $PSScriptRoot
 Push-Location $root
 try {
   # ---------- 0. 环境与固定参数 ----------
-  $appName = 'ha-companion-minimal'
+  # 产物名 = 项目目录名 + 版本号，落在项目根目录（与 TapLedger / TapMate 的 <项目名>-vX.Y.Z.apk 一致）。
+  # 目录改名后这里要跟着改，否则产物名前缀和目录名会对不上。
+  $appName       = 'HA-APP'
+  # 桌面显示名（app/src/main/res/values/strings.xml 的 app_name），只用于 Release 标题。
+  $displayAppName = 'HA Companion'
   $repo    = 'sctale/Home-Assistant-Companion-for-Android'
   $branch  = 'master'
   # 产物身份带 minimal flavor 的后缀（AndroidFullMinimalFlavorConventionPlugin：
@@ -177,7 +181,8 @@ try {
 
   # ---------- 5. 本地构建 minimalRelease ----------
   $apkOut  = Join-Path $root 'app\build\outputs\apk\minimal\release\app-minimal-release.apk'
-  $apkCopy = Join-Path $root ('release\' + $appName + '-' + $tag + '.apk')
+  # 产物直接落项目根目录（兄弟项目的规矩），不再进 release/ 子目录。
+  $apkCopy = Join-Path $root ($appName + '-' + $tag + '.apk')
   if (-not $PublishOnly) {
     Step 'gradlew :app:assembleMinimalRelease'
     $env:VERSION_CODE = [string]$VersionCode
@@ -200,6 +205,11 @@ try {
   if ($pkgLine -notmatch [regex]::Escape("name='$appId'")) { Fail "包名不是 $appId —— 产物可能来自别的分支或别的 flavor。" }
   if ($pkgLine -notmatch [regex]::Escape("versionName='$Version$flavorSuffix'")) { Fail "versionName 校验失败（期望 $Version$flavorSuffix）。" }
   if ($pkgLine -notmatch [regex]::Escape("versionCode='$VersionCode'")) { Fail "versionCode 校验失败（期望 $VersionCode）。" }
+  # 桌面显示名只能在真机上看见，本机没法自查，所以在产物里替用户验一次，别让旧名字混进发布。
+  $labelLine = ($badging -split "`n" | Where-Object { $_ -match '^application-label:' } | Select-Object -First 1)
+  if (-not $labelLine) { Fail 'aapt2 没有输出 application-label: 行，无法确认桌面显示名。' }
+  if ($labelLine -notmatch [regex]::Escape("'$displayAppName'")) { Fail "桌面显示名不是 $displayAppName（实际：$labelLine）。" }
+  Write-Host "  $labelLine" -ForegroundColor Gray
 
   # ---------- 7. 签名校验：release 绝不允许 debug key ----------
   Step '校验签名'
@@ -209,7 +219,7 @@ try {
   if (-not $dnLine) { Fail "apksigner 没有给出证书 DN：`n$certs" }
   Write-Host ('  ' + $dnLine.Trim()) -ForegroundColor Gray
 
-  # ---------- 8. 产物落到 release/ 并记下校验和 ----------
+  # ---------- 8. 产物落到项目根目录并记下校验和 ----------
   Step '复制产物'
   New-Item -ItemType Directory -Force -Path (Split-Path $apkCopy) | Out-Null
   Copy-Item $apkOut $apkCopy -Force
@@ -245,12 +255,12 @@ try {
   if ($LASTEXITCODE -eq 0) {
     Write-Host "  Release $tag 已存在，同步标题与正文、再覆盖产物"
     # 改了 CHANGELOG 小节之后跑 -PublishOnly，正文要真的同步过去，否则远端还是旧说明。
-    & $gh release edit $tag --repo $repo --title "$tag 无GMS版" --notes-file $notesFile
+    & $gh release edit $tag --repo $repo --title "$displayAppName $tag" --notes-file $notesFile
     if ($LASTEXITCODE -ne 0) { Fail "更新 Release 正文失败（exit $LASTEXITCODE）。" }
     & $gh release upload $tag $apkCopy --clobber --repo $repo
     if ($LASTEXITCODE -ne 0) { Fail '产物上传失败。' }
   } else {
-    & $gh release create $tag $apkCopy --repo $repo --title "$tag 无GMS版" --target $branch --notes-file $notesFile
+    & $gh release create $tag $apkCopy --repo $repo --title "$displayAppName $tag" --target $branch --notes-file $notesFile
     # gh 偶发 HTTP 500：资产其实已经传完、Release 也已经公开，只是收尾编辑失败。
     # 所以失败后先回读，绝不盲目重建（重建会得到一个没有正文/资产的残缺 Release）。
     if ($LASTEXITCODE -ne 0) {
