@@ -104,9 +104,13 @@ class GeocodeSensorManager : SensorManager {
         val minAccuracy = sensorSettings
             .firstOrNull { it.name == SETTING_ACCURACY }?.value?.toIntOrNull()
             ?: DEFAULT_MINIMUM_ACCURACY
-        sensorDao.add(
-            SensorSetting(geocodedLocation.id, SETTING_ACCURACY, minAccuracy.toString(), SensorSettingType.NUMBER),
-        )
+        // 只在设置行缺失时补写。每轮扫描都重写一次同一行没有意义：这个传感器和其它传感器一样，
+        // 在每次亮/灭屏、充电状态变化后面都会被走一遍。
+        if (sensorSettings.none { it.name == SETTING_ACCURACY }) {
+            sensorDao.add(
+                SensorSetting(geocodedLocation.id, SETTING_ACCURACY, minAccuracy.toString(), SensorSettingType.NUMBER),
+            )
+        }
 
         if (!location.isStillValid()) {
             return
