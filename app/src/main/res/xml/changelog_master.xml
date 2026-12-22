@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <changelog xmlns:tools="http://schemas.android.com/tools"
     tools:ignore="MissingDefaultResource">
+    <release version="0.1.9" versioncode="109">
+        <change>15 分钟位置兜底：后台定位若连续 15 分钟没有成功上报（高速移动时网络定位精度不够被丢弃、或其订阅不再回调），App 主动抓一次 GPS 优先的高精度定位并强制发出。常规订阅正常上报时不会触发。</change>
+        <change>修复精确抓取精度达标后还会把剩余 4 轮跑完的问题（return@repeat 其实是 continue），单次精确定位与围栏告警都受益。</change>
+    </release>
     <release version="0.1.8" versioncode="108">
         <change>桌面显示名改为「HA Companion」：原名「Home Assistant 无GMS」在桌面被截断。包名与签名不变，可直接覆盖安装。</change>
         <change>地理编码位置传感器不再每轮扫描都把同一条精度设置写回数据库，只在设置缺失时补写；可调范围与默认值不变。</change>

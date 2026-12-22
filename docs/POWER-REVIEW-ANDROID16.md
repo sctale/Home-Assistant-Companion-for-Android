@@ -161,3 +161,35 @@ adb shell dumpsys batterystats --checkin | grep -E "wakeup|AlarmManager|WifiMana
 如果装上后仍然掉电快，请开一个 issue 并附上 `dumpsys batterystats` 里本包那一节——继续排查的顺序应按
 "哪个 kernel wake-up / 哪个
 wakelock 次数最多"继续查；§4 那几条就是按数据排序的下一步。
+
+## 6. v0.1.9：15 分钟位置兜底（不是新节奏）
+
+v0.1.2 的门控让"位置没变就不重发"成立，但在一种场景下引出了新的可见故障：**高速移动时定位完全不动**。
+原因叠了几层，任何一层都足以让一次 fix 消失：
+
+- 网络定位在移动中退化为基站定位，精度常在 500–3000 米，直接撞 200 米精度门（`SKIPPED_ACCURACY`）；
+- 部分机型/网络 provider 在移动中持续给出**时间戳很旧**的缓存 fix，撞 5 分钟的 `OLD` 门；
+- 少数 ROM 下这套 `PendingIntent` 订阅本身就不再回调（进程还活着，但系统不再派发）。
+
+v0.1.9 加了一条不看平台脸色的兜底：
+
+- 每次 `requestSensorUpdate`（每个传感器扫描节拍，含 `SensorWorker` 的 15 分钟周期）调
+  `maybeForceStaleLocationRefresh()`：任一启用的服务器 `isRefreshDue(now, lastSend)` 为真
+  （≥15 分钟没有成功上报，或从未成功过）就发起一次强制定位；
+- `LocationRuntimeState.claimForceRefresh()` 是节流闸（进程内）：15 分钟内最多发起一次，失败也算一次；
+- 真正的抓取在 `ioScope.launch` 的独立协程里：`currentAccurateLocation`（Purpose.ACCURATE → GPS 优先，
+  最多 5×30 秒，**达标即停**）→ `sendLocationUpdate(..., force = true)`（绕过 DUPLICATE/DEBOUNCE，
+  保留 FUTURE/NOT_LATEST/OLD）→ `handleZoneEvaluation` → 重置订阅指纹并重挂订阅（自愈）；
+- **为什么不在 sweep 里同步抓**：一轮 sweep 有 60 秒硬上限（`SensorSweepCoalescer`），广播也有系统超时，
+  而一次抓取最坏 150 秒。判定在 sweep 里做（便宜：几次 SharedPreferences 读），抓取异步出去。
+
+电量：常规路径下（每 5 分钟成功上报一次）这条兜底只多一次内存比较，永远不会触发 GPS 抓取；只有
+"15 分钟一次位置都没发出去"时才会每个 15 分钟窗口有一次 GPS 突发，拿到达标 fix 立刻停。
+
+附带修复：`currentAccurateLocation` 里的 `repeat(…) { if (acc <= threshold) return@repeat }` 在 Kotlin 里
+是 **continue** 而不是 break——精度达标后还会把剩余 4 轮跑完（最多多烧两分钟全速 GPS）。已改成
+`for` + `break`，单次精确定位与围栏告警两条路径同时受益。
+
+真机上怎么看出兜底生效：开发者选项 → 位置跟踪里应出现 trigger 为「后台定位」、结果「已发送」的条目，
+且两次「已发送」的间隔不会超过约 15 分钟（前提是"后台位置"传感器开着）；静止时其余条目仍应大量是
+「已跳过（重复）」。
