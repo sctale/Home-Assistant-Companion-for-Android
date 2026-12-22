@@ -374,6 +374,52 @@ class LocationSensorManager :
     }
 
     /**
+     * 15 分钟保底（"至少每 15 分钟一个位置"）。
+     *
+     * 高速移动时后台订阅可能完全不产出可用位置：网络定位精度常差于 200 米门槛被丢掉、fix 的时间戳
+     * 旧于 5 分钟被 OLD 门丢掉、或者在部分机型上这套 PendingIntent 订阅本身就不再回调。这里不管
+     * 订阅有没有消息，只要距上次成功上报已满 [LocationSendGate.FORCE_REFRESH_INTERVAL_MS]，就主动
+     * 抓一次高精度定位（GPS 优先）并强制发出去。
+     *
+     * 只在"已经 15 分钟没成功上报"时才触发——常规订阅还在每 5 分钟正常上报时，这里什么都不做。
+     * 判定很便宜（几次内存/SharedPreferences 读），真正的抓取放到独立协程里：一次抓取最坏
+     * 5 × 30 秒，不能挂在广播的处理链上（一轮 sweep 有 60 秒硬上限，广播也有系统超时）。
+     */
+    private suspend fun maybeForceStaleLocationRefresh() {
+        val serverIds = getEnabledServers(latestContext, backgroundLocation)
+        if (serverIds.isEmpty()) return
+        serverIds.forEach { LocationRuntimeState.prime(it, stateStore) }
+
+        val now = System.currentTimeMillis()
+        if (serverIds.none { LocationSendGate.isRefreshDue(now, LocationRuntimeState.lastSendMillis(it)) }) return
+        if (!LocationRuntimeState.claimForceRefresh(now, LocationSendGate.FORCE_REFRESH_INTERVAL_MS)) return
+
+        Timber.i("No successful location update for 15+ min; scheduling a forced refresh")
+        ioScope.launch { forcedRefresh(serverIds) }
+    }
+
+    private suspend fun forcedRefresh(serverIds: Set<Int>) {
+        handleInject(latestContext)
+        val location = LocationRuntimeState.accurateFix(ACCURATE_FIX_REUSE_MS) {
+            currentAccurateLocation(getMinimumAccuracy(backgroundLocation))
+        } ?: run {
+            Timber.w("Forced location refresh found no acceptable fix")
+            return
+        }
+
+        Timber.i("Forced refresh got a fix (${location.accuracy}m); sending it")
+        serverIds.forEach { serverId ->
+            sendLocationUpdate(location, serverId, LocationUpdateTrigger.BACKGROUND_LOCATION, force = true)
+        }
+        handleZoneEvaluation(location)
+
+        // 兜底能被触发本身就说明常规订阅可能已经不再回调了：用同一个 PendingIntent 把订阅重挂
+        // 一次（平台按句柄替换，不会叠加）。只在兜底成功时做，正常路径不会多出系统调用。
+        LocationRuntimeState.subscriptionSignature = null
+        requestLocationUpdates()
+    }
+
+    /**
      * Writes the settings rows so they exist before they are read. Reading with
      * `getSettings().firstOrNull()` instead would leave the thresholds absent and permanently defaulted,
      * and would hide them from the sensor settings screen.
@@ -915,7 +961,12 @@ class LocationSensorManager :
         DEFAULT_MINIMUM_ACCURACY.toString(),
     ).toIntOrNull() ?: DEFAULT_MINIMUM_ACCURACY
 
-    private suspend fun sendLocationUpdate(location: Location, serverId: Int, trigger: LocationUpdateTrigger?) {
+    private suspend fun sendLocationUpdate(
+        location: Location,
+        serverId: Int,
+        trigger: LocationUpdateTrigger?,
+        force: Boolean = false,
+    ) {
         var accuracy = 0
         if (location.accuracy.toInt() >= 0) {
             accuracy = location.accuracy.toInt()
@@ -993,6 +1044,7 @@ class LocationSensorManager :
             lastUpdateString = lastSentString,
             updateLocationString = updateLocationString,
             isGeofence = trigger?.isGeofence == true,
+            force = force,
         )
         if (skip != null) {
             Timber.d("Skipping location update: $skip (last send $lastSend, fix time ${location.time})")
@@ -1148,12 +1200,14 @@ class LocationSensorManager :
             wakeLock?.acquire(sessionBudgetMillis)
 
             val threshold = minAccuracy.coerceAtLeast(1)
-            repeat(MAX_ACCURATE_FIX_ATTEMPTS) { attempt ->
+            for (attempt in 0 until MAX_ACCURATE_FIX_ATTEMPTS) {
                 val candidate = withTimeoutOrNull(ONE_FIX_TIMEOUT_MS) { awaitOneFix(manager, provider) }
                 if (candidate != null) {
                     last = candidate
                     Timber.d("Accurate fix attempt ${attempt + 1}: accuracy=${candidate.accuracy}m")
-                    if (candidate.accuracy <= threshold) return@repeat
+                    // 必须是 break。原来写的是 `return@repeat`——在 Kotlin 里那等于 continue，精度已达标的
+                    // 情况下还会把剩下 4 轮全跑完（最多多烧两分钟 GPS）。
+                    if (candidate.accuracy <= threshold) break
                 }
             }
 
@@ -1255,6 +1309,7 @@ class LocationSensorManager :
         latestContext = context
         if (isEnabled(context, zoneLocation) || isEnabled(context, backgroundLocation)) {
             setupLocationTracking()
+            maybeForceStaleLocationRefresh()
         }
         cleanupLocationHistory(context)
 
