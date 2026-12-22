@@ -31,6 +31,18 @@ internal object LocationSendGate {
     const val FRESH_WINDOW_MS = 300000L
 
     /**
+     * 兜底节奏：只要后台位置已超过这么久没有一次成功上报（订阅不再回调、fix 全被精度门或 OLD 门
+     * 丢掉、或者高速移动中平台只给旧位置），就主动抓一次高精度定位并强制发出去。
+     *
+     * 这是"至少每 15 分钟一个位置"的地板，不是新的常规节奏：普通的订阅节奏（默认 5 分钟）只要
+     * 在正常上报，[isRefreshDue] 就是 false，兜底永远不触发。
+     */
+    const val FORCE_REFRESH_INTERVAL_MS = 15 * 60 * 1000L
+
+    /** 距上次成功上报已达到（或超过）兜底间隔，或者从未成功上报过。 */
+    fun isRefreshDue(now: Long, lastSend: Long): Boolean = lastSend <= 0L || now - lastSend >= FORCE_REFRESH_INTERVAL_MS
+
+    /**
      * Returns the reason to skip the update, or `null` when it should be sent.
      *
      * @param now wall-clock time at the moment the update is evaluated
@@ -40,6 +52,9 @@ internal object LocationSendGate {
      * @param updateLocationString the payload string about to be sent
      * @param isGeofence true when a zone boundary provoked this update; boundary events are never
      *   debounced, because "just crossed into home" is exactly what the user automates on
+     * @param force true for the 15-minute fallback refresh: it has to get through even when the
+     *   payload equals the last one (that is the whole point of a heartbeat), but a fix that is
+     *   stale, from the future, or older than what was already sent is still refused
      */
     fun skipReason(
         now: Long,
@@ -48,12 +63,13 @@ internal object LocationSendGate {
         lastUpdateString: String?,
         updateLocationString: String,
         isGeofence: Boolean,
+        force: Boolean = false,
     ): Skip? = when {
         now + FUTURE_TOLERANCE_MS < locationTime -> Skip.FUTURE
         locationTime < lastSend -> Skip.NOT_LATEST
         now - locationTime > FRESH_WINDOW_MS -> Skip.OLD
-        updateLocationString == lastUpdateString && now < lastSend + DUPLICATE_WINDOW_MS -> Skip.DUPLICATE
-        !isGeofence && now < lastSend + DEBOUNCE_MS -> Skip.DEBOUNCE
+        !force && updateLocationString == lastUpdateString && now < lastSend + DUPLICATE_WINDOW_MS -> Skip.DUPLICATE
+        !force && !isGeofence && now < lastSend + DEBOUNCE_MS -> Skip.DEBOUNCE
         else -> null
     }
 

@@ -69,6 +69,9 @@ internal object LocationRuntimeState {
     @Volatile
     var subscriptionSignature: String? = null
 
+    /** 最近一次发起"强制兜底刷新"的时刻；0 = 本进程还没发起过。见 [claimForceRefresh]。 */
+    private var lastForceAttemptAt = 0L
+
     /** Loads the durable part for [serverId] once per process. Cheap to call repeatedly. */
     fun prime(serverId: Int, store: Store) {
         synchronized(lock) {
@@ -116,6 +119,23 @@ internal object LocationRuntimeState {
     }
 
     /**
+     * 兜底强制定位（见 [LocationSendGate.FORCE_REFRESH_INTERVAL_MS]）的节流闸。
+     *
+     * 判定是在每一次传感器扫描（每次亮/灭屏、充电、以及 15 分钟周期任务）里做的，而"已超时没上报"
+     * 这种状态在成功发送之前一直成立——没有这道闸，每个广播都会再发起一轮 GPS 抓取。
+     * 失败同样算一次尝试：抓不到位置的 GPS 会话也已经烧满射频，不应该 5 分钟后被另一个广播重来。
+     *
+     * @return true 表示本次调用拿到了发起一次强制抓取的资格（调用方只负责真正去抓）
+     */
+    fun claimForceRefresh(nowMillis: Long, minIntervalMillis: Long): Boolean = synchronized(lock) {
+        if (lastForceAttemptAt != 0L && nowMillis - lastForceAttemptAt < minIntervalMillis) {
+            return@synchronized false
+        }
+        lastForceAttemptAt = nowMillis
+        true
+    }
+
+    /**
      * Called when a server is deleted or its location sensor is switched off: without this, the maps and
      * the written-through SharedPreferences entries of a removed server would live on forever, and the
      * next re-added server id could inherit its stale gate.
@@ -143,6 +163,7 @@ internal object LocationRuntimeState {
             zonePayload.clear()
             zoneFetchedAt.clear()
             subscriptionSignature = null
+            lastForceAttemptAt = 0L
             lastAccurateFixAt = 0L
             lastAccurateFix = null
         }

@@ -4,6 +4,7 @@ import io.homeassistant.companion.android.common.data.integration.Entity
 import java.time.LocalDateTime
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -158,6 +159,24 @@ class LocationRuntimeStateTest {
         assertEquals(wanted, persisted, "the fingerprint must round-trip, otherwise alerts churn on every broadcast")
         assertEquals("2_zone.ba|nan", ProximityAlert.keyFromSpec(wanted.last().spec()))
         assertNull(ProximityAlert.fromSpec("nope"))
+    }
+
+    @Test
+    fun `Given a claimed forced refresh when the interval has not elapsed then a second claim is refused`() {
+        // 判定在每个传感器扫描里都会跑（每次亮/灭屏都是），而"已经超时没上报"在成功发送前一直为真：
+        // 没有这道闸，每个广播都会再发起一轮 GPS 抓取。
+        val interval = LocationSendGate.FORCE_REFRESH_INTERVAL_MS
+
+        assertTrue(LocationRuntimeState.claimForceRefresh(NOW, interval))
+        assertFalse(LocationRuntimeState.claimForceRefresh(NOW + interval - 1, interval))
+        assertTrue(LocationRuntimeState.claimForceRefresh(NOW + interval, interval))
+    }
+
+    @Test
+    fun `Given a claimed forced refresh when the state is reset then the next claim is granted`() {
+        assertTrue(LocationRuntimeState.claimForceRefresh(NOW, LocationSendGate.FORCE_REFRESH_INTERVAL_MS))
+        LocationRuntimeState.reset()
+        assertTrue(LocationRuntimeState.claimForceRefresh(NOW + 1, LocationSendGate.FORCE_REFRESH_INTERVAL_MS))
     }
 
     private fun zone(entityId: String, radius: Float) = Entity(
