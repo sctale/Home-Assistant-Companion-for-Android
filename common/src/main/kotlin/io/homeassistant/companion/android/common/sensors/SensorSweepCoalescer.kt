@@ -74,7 +74,16 @@ internal object SensorSweepCoalescer {
                     if (!again) running = false
                     again
                 }
-                if (!runAgain || !completedNormally) return
+                if (!completedNormally) {
+                    // 超时被放弃的一轮：不管有没有挂起的补跑，都必须把状态放掉。只在"没有挂起补跑"时
+                    // 复位 running 的写法，在挂起请求为真时会带着 running=true 返回——之后每条广播
+                    // 都变成 `pending=true; return` 的空操作，而且再没有任何路径能复位它（正好是
+                    // v0.1.7 想堵的那条"卡死"的另一个入口，而且更容易触发：挂起的 60 秒里几乎一定
+                    // 有别的广播到达）。
+                    resetState()
+                    return
+                }
+                if (!runAgain) return
                 Timber.d("Catching up one sweep requested while the previous one was running")
             }
         } catch (e: CancellationException) {

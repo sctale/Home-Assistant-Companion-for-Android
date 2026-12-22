@@ -94,6 +94,35 @@ class SensorSweepCoalescerTest {
     }
 
     @Test
+    fun `Given a sweep that times out while a trailing request arrived then the coalescer is still released`() = runTest {
+        // 卡住的这一轮跑着的 60 秒里，几乎必然有别的广播到达（亮屏、网络变化…），于是会挂号一轮
+        // 补跑。超时的处理如果只在"没有挂起补跑"时才把 running 复位，挂起请求恰好为真时就会
+        // 带着 running=true return——之后每条广播都变成 `pending=true; return` 的空操作，永不自愈。
+        var sweeps = 0
+        val first = async {
+            SensorSweepCoalescer.run {
+                sweeps++
+                awaitCancellation()
+            }
+        }
+        runCurrent()
+        val trailing = async { SensorSweepCoalescer.run { sweeps++ } }
+        runCurrent()
+
+        advanceTimeBy(SensorSweepCoalescer.SWEEP_TIMEOUT + 1.seconds)
+        runCurrent()
+        first.await()
+        trailing.await()
+
+        SensorSweepCoalescer.run { sweeps++ }
+        assertEquals(
+            2,
+            sweeps,
+            "a timeout with a pending trailing request must release the coalescer, not leave running=true forever",
+        )
+    }
+
+    @Test
     fun `Given a sweep that dies with an error then the next request is not blocked forever`() = runTest {
         var sweeps = 0
         try {
