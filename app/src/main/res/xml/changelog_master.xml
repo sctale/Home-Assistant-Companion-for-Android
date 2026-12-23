@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <changelog xmlns:tools="http://schemas.android.com/tools"
     tools:ignore="MissingDefaultResource">
+    <release version="0.1.11" versioncode="111">
+        <change>「查看完整的更改日志」改为指向本仓库的 Releases（带 v 前缀的 tag），不再是原版 home-assistant/android。</change>
+        <change>连接错误页的 GitHub 反馈链接与日志里的 bug 报告地址也一并指回本仓库。</change>
+    </release>
     <release version="0.1.10" versioncode="110">
         <change>简体中文补全到 100%（引导页、小部件、实体状态名等 238 条）；地理编码传感器在同一地点 6 小时内不再重复查 Geocoder。</change>
         <change>修复扫描合流器在"超时且挂着补跑请求"时会永久卡死的问题（此后所有传感器更新都会变成空操作，直到进程重启）。</change>

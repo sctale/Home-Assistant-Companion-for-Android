@@ -3,6 +3,16 @@
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式，
 版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
+## [0.1.11] - 2026-12-23
+
+### 修复（「查看完整的更改日志」指向原版仓库）
+
+- 这个链接原来拼的是 `github.com/home-assistant/android/releases/tag/<版本>`：指向原版仓库，而且没带本仓库
+  tag 的 `v` 前缀。现在指向 `github.com/sctale/Home-Assistant-Companion-for-Android/releases/tag/v<版本>`，
+  与 Releases 上的实际 tag 对得上；`LOCAL` 本地构建给 releases 列表页。
+- 同类问题一并改掉：连接错误页的「GitHub」问题反馈链接、`FailFast` 日志里的 bug report 提示原来也都指着
+  原版 issues。指向官方文档 / 社区 / Discord / 隐私政策的链接保持不变。
+
 ## [0.1.10] - 2026-12-23
 
 ### 优化（复查后的四项收尾）
