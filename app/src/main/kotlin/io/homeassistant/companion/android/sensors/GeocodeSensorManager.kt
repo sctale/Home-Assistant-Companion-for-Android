@@ -118,9 +118,15 @@ class GeocodeSensorManager : SensorManager {
 
         // We check first if the location is still valid to avoid a useless call to the Geocoder
         if (location.accuracy <= minAccuracy) {
-            address = Geocoder(context)
-                .getFromLocationAwait(location.latitude, location.longitude, 1)
-                .firstOrNull()
+            val now = System.currentTimeMillis()
+            // 这个传感器挂在每一次传感器扫描后面（亮/灭屏、充电、Wi-Fi 变化、15 分钟周期……），而
+            // Geocoder 是一次系统服务 IPC。静止时坐标每轮都一样：同一个地方（<50 m）且 6 小时内刚查过
+            // 就直接复用，不再调 Geocoder。
+            address = GeocodedLocationCache.cachedAddress(location.latitude, location.longitude, now)
+                ?: Geocoder(context)
+                    .getFromLocationAwait(location.latitude, location.longitude, 1)
+                    .firstOrNull()
+                    ?.also { GeocodedLocationCache.put(location.latitude, location.longitude, now, it) }
         } else {
             Timber.w("Skipping geocoded update as accuracy was not met: ${location.accuracy}")
             return
