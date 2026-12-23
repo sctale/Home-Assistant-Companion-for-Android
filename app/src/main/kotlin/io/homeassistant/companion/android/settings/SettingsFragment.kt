@@ -66,6 +66,22 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import timber.log.Timber
 
+/** 本 fork 自己的仓库；用户可见的「完整更改日志 / 问题反馈」一律指回这里，不是原版 home-assistant/android。 */
+internal const val FORK_RELEASES_URL = "https://github.com/sctale/Home-Assistant-Companion-for-Android/releases"
+
+/**
+ * 「查看完整的更改日志」指向的地址。
+ *
+ * 版本名形如 `0.1.10-minimal`（`-full` / `-minimal` 是 flavor 后缀）；本仓库的 tag 带 `v` 前缀
+ * （原版是不带 v 的 `2025.x.y`），所以拼出来的是 `…/releases/tag/v0.1.10`。本地构建（LOCAL）只给
+ * Releases 列表页。
+ */
+internal fun changelogUrl(versionName: String): String {
+    if (versionName.startsWith("LOCAL")) return FORK_RELEASES_URL
+    val version = versionName.replace("-full", "").replace("-minimal", "")
+    return "$FORK_RELEASES_URL/tag/v$version"
+}
+
 class SettingsFragment(
     private val presenter: SettingsPresenter,
     private val langProvider: LanguagesProvider,
@@ -334,14 +350,7 @@ class SettingsFragment(
         }
 
         findPreference<Preference>("changelog_github")?.let {
-            val link = if (BuildConfig.VERSION_NAME.startsWith("LOCAL")) {
-                "https://github.com/home-assistant/android/releases"
-            } else {
-                "https://github.com/home-assistant/android/releases/tag/${BuildConfig.VERSION_NAME.replace(
-                    "-full",
-                    "",
-                ).replace("-minimal", "")}"
-            }
+            val link = changelogUrl(BuildConfig.VERSION_NAME)
             it.summary = link
             it.intent = Intent(Intent.ACTION_VIEW, link.toUri())
         }

@@ -105,7 +105,11 @@ class FrontendConnectionErrorScreenTest {
 
             onNodeWithContentDescription(stringResource(R.string.connection_error_github_content_description))
                 .performScrollTo().assertIsDisplayed().performClick()
-            assertEquals("https://github.com/home-assistant/android/issues", urlClicked)
+            assertEquals(
+                "https://github.com/sctale/Home-Assistant-Companion-for-Android/issues",
+                urlClicked,
+                "the bug tracker link must point at this fork's repository, not upstream",
+            )
 
             onNodeWithContentDescription(stringResource(R.string.connection_error_discord_content_description))
                 .performScrollTo().assertIsDisplayed().performClick()
