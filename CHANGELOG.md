@@ -3,6 +3,26 @@
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式，
 版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
+## [0.1.10] - 2026-12-23
+
+### 优化（复查后的四项收尾）
+
+- **地理编码缓存**：地理编码位置传感器挂在每一次传感器扫描后面（亮/灭屏、充电、Wi-Fi 变化、15 分钟
+  周期……），而 `Geocoder.getFromLocation` 是一次系统服务 IPC。以前静止时每轮都再查一次；现在记住上一次
+  成功的结果，离上次位置不到 50 米且 6 小时内直接复用（过期、换位置或进程重启后照常查一次）。
+- **简体中文补全到 100%**：剩下的 238 条（引导页、小部件配置项、实体状态名、Tile 等）全部翻译，
+  `tools/check-translations.js` 现在报 1484/1484。
+- **分享到 Home Assistant 不再堵主线程**：`ShareActivity` 原来用 `runBlocking` 在主线程等一次网络往返
+  （慢网会 ANR），改成生命周期协程，完成后再 `finish()`。
+- **清理上游遗留**：删除已无执行者的 `fastlane/`、`Gemfile*`、`renovate.json5`、`.yamllint`，以及仍在
+  讲已删 CI 的 `.github/copilot-instructions.md` 和指向它的 `CLAUDE.md` / `GEMINI.md` / `.junie/`。
+
+### 修复（扫描合流器在"超时 + 有挂起补跑"时会永久卡死）
+
+- `SensorSweepCoalescer` 在一轮扫描超时被放弃时，如果这 60 秒里有别的广播挂了号（几乎必然有），
+  超时分支会带着 `running=true` 返回，之后再没有任何路径能复位它——**之后每条广播都变成空操作，所有
+  传感器直到进程重启都不再更新**。现在超时后一律 `resetState()` 再返回；补了一条测试钉住这条路径。
+
 ## [0.1.9] - 2026-12-23
 
 ### 新增（15 分钟位置兜底）

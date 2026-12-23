@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <changelog xmlns:tools="http://schemas.android.com/tools"
     tools:ignore="MissingDefaultResource">
+    <release version="0.1.10" versioncode="110">
+        <change>简体中文补全到 100%（引导页、小部件、实体状态名等 238 条）；地理编码传感器在同一地点 6 小时内不再重复查 Geocoder。</change>
+        <change>修复扫描合流器在"超时且挂着补跑请求"时会永久卡死的问题（此后所有传感器更新都会变成空操作，直到进程重启）。</change>
+        <change>分享内容到 Home Assistant 不再阻塞主线程；清理了已无用途的上游 CI/发布残留文件。</change>
+    </release>
     <release version="0.1.9" versioncode="109">
         <change>15 分钟位置兜底：后台定位若连续 15 分钟没有成功上报（高速移动时网络定位精度不够被丢弃、或其订阅不再回调），App 主动抓一次 GPS 优先的高精度定位并强制发出。常规订阅正常上报时不会触发。</change>
         <change>修复精确抓取精度达标后还会把剩余 4 轮跑完的问题（return@repeat 其实是 continue），单次精确定位与围栏告警都受益。</change>

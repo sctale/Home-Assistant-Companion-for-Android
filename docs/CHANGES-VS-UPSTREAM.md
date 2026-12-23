@@ -22,7 +22,7 @@ git diff --stat cae8833b9 -- . ':!app/src/screenshotTestFullDebug'
 | `build-logic/.../AndroidApplicationConventionPlugin.kt` | 拆分 `NAMESPACE`（保持上游包名，源码树与清单里的相对组件名依赖它）与 `APPLICATION_ID`（`dev.sctale.homeassistant.companion`）。其余与上游一致 | 上游若动 `namespace` 或签名配置，手工合并，别覆盖掉这个拆分 |
 | `common/src/main/res/values/strings.xml` | 追加 8 条本项目新增的定位设置项文案 | 上游该文件由 Lokalise 管理；只追加，不改不删既有 key |
 | `app/src/main/res/values/strings.xml` | 新增，只有一个 key：把 `app_name` 覆盖为 `HA Companion`（`:app` 的资源合并覆盖 `:common` 的同名 key）。桌面显示名既要与官方客户端区分，又不能长到被启动器截断 | 上游若改 `common` 里的 `app_name`，本文件仍然覆盖它。别往这个默认语言桶里塞任何文案（会把英文强推给所有语言，文件头有说明） |
-| `common/src/main/res/values-zh-rCN/strings.xml` | 新增，1246 条简体中文（覆盖上游 84%，v0.1.1 补齐设置界面 233 条）。上游不入库这个文件（`.gitignore` 忽略翻译产物，由已删除的 Lokalise action 生成），我们显式反忽略并跟踪 | 上游新增 key 时这里不会自动补齐，未翻译的回退英文（`node tools/check-translations.js` 会报缺口与占位符错误）。若以后要恢复官方翻译流程，先删掉本文件再接上游流水线 |
+| `common/src/main/res/values-zh-rCN/strings.xml` | 新增，1484 条简体中文（覆盖上游 100%；v0.1.1 补齐设置界面 233 条，v0.1.10 补齐其余 238 条）。上游不入库这个文件（`.gitignore` 忽略翻译产物，由已删除的 Lokalise action 生成），我们显式反忽略并跟踪 | 上游新增 key 时这里不会自动补齐，未翻译的回退英文（`node tools/check-translations.js` 会报缺口与占位符错误）。若以后要恢复官方翻译流程，先删掉本文件再接上游流水线 |
 | `common/src/main/res/xml/locales_config.xml` | 增加 `zh-CN`（上游只有 `en`） | 上游若改为生成此文件，改为在生成逻辑里加 zh-CN |
 | `.gitignore` | 三处反忽略规则：`!app/src/minimal/google-services.json`、`!wear/src/google-services.json`、`!automotive/src/google-services.json`（占位配置需入库）、`!common/src/main/res/values-zh-rCN/strings.xml`；新增 `keystore/` | 直接保留 |
 | `README.md` / `CHANGELOG.md` / `NOTICE` / `docs/CHANGES-VS-UPSTREAM.md` | 本项目的说明、溯源与 Apache-2.0 §4(b) 修改声明 | 保留 |
